@@ -239,7 +239,8 @@ class LEDMatrixWidget(QOpenGLWidget):
             img = Image.new("RGB", (1024, 1024), color=(230, 230, 230))
         else:
             try:
-                img = Image.open(img_path).convert("RGB")
+                with Image.open(img_path) as source:
+                    img = source.convert("RGB")
                 # Downscale extremely large images (e.g. 16x upscaled) to safe max 3840px
                 max_dim = 3840
                 if img.width > max_dim or img.height > max_dim:
@@ -250,21 +251,24 @@ class LEDMatrixWidget(QOpenGLWidget):
                 img = Image.new("RGB", (1024, 1024), color=(20, 20, 20))
 
         self.image_size = img.size
-        img_data = img.tobytes()
+        img_array = np.ascontiguousarray(img.convert("RGBA"), dtype=np.uint8)
 
         if self.texture_id == 0:
             self.texture_id = GL.glGenTextures(1)
 
         GL.glBindTexture(GL.GL_TEXTURE_2D, self.texture_id)
+        # A tightly packed RGB row can end between 4-byte boundaries.
+        # Matching the buffer and OpenGL's unpack alignment prevents reads past the buffer.
+        GL.glPixelStorei(GL.GL_UNPACK_ALIGNMENT, 1)
         GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_S, GL.GL_CLAMP_TO_EDGE)
         GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_T, GL.GL_CLAMP_TO_EDGE)
         GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR_MIPMAP_LINEAR)
         GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_LINEAR)
 
         GL.glTexImage2D(
-            GL.GL_TEXTURE_2D, 0, GL.GL_RGB,
+            GL.GL_TEXTURE_2D, 0, GL.GL_RGBA8,
             img.width, img.height, 0,
-            GL.GL_RGB, GL.GL_UNSIGNED_BYTE, img_data
+            GL.GL_RGBA, GL.GL_UNSIGNED_BYTE, img_array
         )
         GL.glGenerateMipmap(GL.GL_TEXTURE_2D)
         GL.glBindTexture(GL.GL_TEXTURE_2D, 0)
